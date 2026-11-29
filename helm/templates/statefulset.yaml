@@ -28,6 +28,32 @@ spec:
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+
+      initContainers:
+        - name: fix-cookie-permissions
+          image: rabbitmq:4.1-management
+          imagePullPolicy: IfNotPresent
+
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then
+                chmod 400 /var/lib/rabbitmq/.erlang.cookie
+                ls -l /var/lib/rabbitmq/.erlang.cookie
+              fi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+          volumeMounts:
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
 
       containers:
         - name: rabbitmq
