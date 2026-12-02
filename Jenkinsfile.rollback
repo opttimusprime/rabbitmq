@@ -16,7 +16,7 @@ pipeline {
     }
 
     environment {
-        AWS_REGION   = 'us-east-1'
+        AWS_REGION   = 'ap-southeast-2'
         EKS_CLUSTER  = 'roboshop-dev-eks'
         NAMESPACE    = 'rabbitmq'
         RELEASE_NAME = 'rabbitmq'
