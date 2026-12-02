@@ -1,0 +1,93 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+    }
+
+    parameters {
+        string(
+            name: 'HELM_REVISION',
+            defaultValue: '',
+            description: 'Previous working Helm revision number'
+        )
+    }
+
+    environment {
+        AWS_REGION   = 'ap-southeast-2'
+        EKS_CLUSTER  = 'roboshop-dev-eks'
+        NAMESPACE    = 'rabbitmq'
+        RELEASE_NAME = 'rabbitmq'
+    }
+
+    stages {
+        stage('Validate Parameters') {
+            steps {
+                script {
+                    if (!(params.HELM_REVISION ==~ /[1-9][0-9]*/)) {
+                        error('Please provide a valid Helm revision number')
+                    }
+                }
+            }
+        }
+
+        stage('Configure Kubernetes') {
+            steps {
+                sh '''
+                    aws eks update-kubeconfig \
+                        --region "$AWS_REGION" \
+                        --name "$EKS_CLUSTER"
+
+                    kubectl get nodes
+                '''
+            }
+        }
+
+        stage('Helm History') {
+            steps {
+                sh '''
+                    helm history "$RELEASE_NAME" \
+                        --namespace "$NAMESPACE"
+                '''
+            }
+        }
+
+        stage('Rollback RabbitMQ') {
+            steps {
+                sh '''
+                    helm rollback "$RELEASE_NAME" "$HELM_REVISION" \
+                        --namespace "$NAMESPACE" \
+                        --wait \
+                        --timeout 15m
+                '''
+            }
+        }
+
+        stage('Verify Rollback') {
+            steps {
+                sh '''
+                    kubectl get statefulset -n "$NAMESPACE"
+                    kubectl get pods -n "$NAMESPACE"
+                    kubectl get svc -n "$NAMESPACE"
+                    kubectl get pvc -n "$NAMESPACE"
+                    kubectl get externalsecret -n "$NAMESPACE"
+
+                    helm history "$RELEASE_NAME" \
+                        --namespace "$NAMESPACE"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'RabbitMQ rollback successful'
+        }
+
+        failure {
+            echo 'RabbitMQ rollback failed'
+        }
+    }
+}
